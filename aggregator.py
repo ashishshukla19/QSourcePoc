@@ -1,81 +1,71 @@
 import pandas as pd
-import os
+import logging
+from typing import Tuple, List, Optional
+from config import DATA_FILE, REQUIRED_COLUMNS, THRESHOLDS
+
+logger = logging.getLogger("Aggregator")
 
 class DataAggregator:
-    def __init__(self, data_dir="data"):
-        self.data_dir = data_dir
-        self.inventory_df = None
-        self.sales_df = None
-        self.kpi_df = None
+    def __init__(self):
+        self.df: Optional[pd.DataFrame] = None
 
-    def load_data(self):
-        """Loads data from CSV files."""
+    def load_data(self) -> bool:
+        """Loads the master enterprise dataset with schema validation."""
         try:
-            self.inventory_df = pd.read_csv(os.path.join(self.data_dir, "vehicle_inventory.csv"))
-            self.sales_df = pd.read_csv(os.path.join(self.data_dir, "sales_transactions.csv"))
-            self.kpi_df = pd.read_csv(os.path.join(self.data_dir, "dealer_kpis.csv"))
+            if not DATA_FILE.exists():
+                logger.error(f"Data file not found at: {DATA_FILE}")
+                return False
+            
+            self.df = pd.read_csv(DATA_FILE)
+            
+            # Simple Schema Validation
+            missing_cols = [col for col in REQUIRED_COLUMNS if col not in self.df.columns]
+            if missing_cols:
+                logger.error(f"Data schema mismatch! Missing columns: {missing_cols}")
+                return False
+
+            logger.info("Data loaded successfully.")
             return True
-        except FileNotFoundError as e:
-            print(f"Error loading data: {e}")
+        except Exception as e:
+            logger.exception(f"Failed to load data: {e}")
             return False
 
-    def get_sales_performance(self):
-        """Aggregates sales performance by Region and Dealer."""
-        # Merge Sales with Inventory to get Cost
-        merged_sales = pd.merge(self.sales_df, self.inventory_df[['VIN', 'Cost', 'Model']], on='VIN', how='left')
+    def get_executive_metrics(self) -> dict:
+        """Calculates high-level executive KPIs."""
+        if self.df is None:
+            return {}
+
+        total_revenue = self.df['Revenue'].sum()
+        avg_margin = self.df['MarginPercent'].mean()
+        total_units = len(self.df[self.df['InventoryStatus'] == 'Sold'])
         
-        # Calculate Realized Margin
-        merged_sales['Profit'] = merged_sales['SalePrice'] - merged_sales['Cost']
-        merged_sales['Margin'] = merged_sales['Profit'] / merged_sales['SalePrice']
-
-        # Aggregate by Region
-        regional_perf = merged_sales.groupby('Region').agg({
-            'SalePrice': 'sum',
-            'Profit': 'sum',
-            'TransactionID': 'count'
-        }).rename(columns={'SalePrice': 'TotalRevenue', 'TransactionID': 'UnitsSold'})
+        # Risk Analysis
+        low_margin_count = len(self.df[self.df['MarginPercent'] < THRESHOLDS.get('MARGIN_WARNING_THRESHOLD', 0.10)])
+        sla_misses = len(self.df[self.df['SLACompliancePercent'] < 90.0]) # Example local threshold
         
-        regional_perf['AvgMargin'] = regional_perf['Profit'] / regional_perf['TotalRevenue']
-        
-        return regional_perf, merged_sales
+        return {
+            "TotalRevenue": total_revenue,
+            "AvgMargin": avg_margin,
+            "UnitsSold": total_units,
+            "LowMarginDeals": low_margin_count,
+            "SLAMisses": sla_misses
+        }
 
-    def get_kpi_analysis(self, sales_data):
-        """Compares actual sales against Dealer KPIs."""
-        # Aggregate Sales by Dealer
-        dealer_sales = sales_data.groupby('DealerID').agg({
-            'SalePrice': 'sum',
-            'Profit': 'sum'
-        }).rename(columns={'SalePrice': 'ActualRevenue'}).reset_index()
+    def get_regional_summary(self) -> pd.DataFrame:
+        """Aggregates performance by region."""
+        if self.df is None:
+            return pd.DataFrame()
 
-        # Merge with Targets
-        kpi_comparison = pd.merge(self.kpi_df, dealer_sales, on='DealerID', how='left')
-        kpi_comparison['ActualRevenue'] = kpi_comparison['ActualRevenue'].fillna(0)
-        
-        # Calculate Variance
-        kpi_comparison['RevenueVariance'] = kpi_comparison['ActualRevenue'] - kpi_comparison['TargetRevenue']
-        kpi_comparison['Status'] = kpi_comparison.apply(
-            lambda x: "On Track" if x['RevenueVariance'] >= 0 else "Below Target", axis=1
-        )
-        
-        return kpi_comparison
+        return self.df.groupby("Region").agg({
+            "Revenue": "sum",
+            "MarginPercent": "mean",
+            "SLACompliancePercent": "mean",
+            "InventoryStatus": lambda x: (x == "Available").sum()
+        }).rename(columns={"InventoryStatus": "StockCount"})
 
-    def generate_ai_insights(self, regional_perf, kpi_vs_actual):
-        """Simulates AI generation of business insights."""
-        insights = []
-
-        # Margin Insights
-        low_margin_regions = regional_perf[regional_perf['AvgMargin'] < 0.10]
-        for region in low_margin_regions.index:
-            insights.append(f"[WARNING] Margin in {region} region is below 10%. Recommend checking discounting levels.")
-
-        # Performance Insights
-        top_region = regional_perf['TotalRevenue'].idxmax()
-        insights.append(f"[SUCCESS] {top_region} is the top-performing region by revenue.")
-
-        # Dealer Insights
-        underperforming = kpi_vs_actual[kpi_vs_actual['Status'] == "Below Target"]
-        if not underperforming.empty:
-            names = ", ".join(underperforming['DealerName'].tolist())
-            insights.append(f"[ALERT] The following dealers are missing revenue targets: {names}. Investigate inventory mix or lead flow.")
-
-        return insights
+    def get_anomalies(self) -> pd.DataFrame:
+        """Returns rows flagged as anomalies."""
+        if self.df is None:
+            return pd.DataFrame()
+            
+        return self.df[self.df["AnomalyFlags"] != "None"]

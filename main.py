@@ -1,55 +1,94 @@
-from aggregator import DataAggregator
-from report_generator import ReportGenerator
+import argparse
+import logging
+import sys
 from rich.console import Console
-from rich.layout import Layout
+from rich.logging import RichHandler
 from rich.panel import Panel
 from rich.markdown import Markdown
-import sys
-import os
+from rich.table import Table
+
+from config import AI_SYSTEM_PROMPT, REPORT_FILE
+from data_generator import generate_mock_data
+from aggregator import DataAggregator
+from ai_analyst import AIAnalyst
+
+# Configure Rich Logging
+logging.basicConfig(
+    level="INFO",
+    format="%(message)s",
+    datefmt="[%X]",
+    handlers=[RichHandler(rich_tracebacks=True)]
+)
+
+logger = logging.getLogger("Main")
+console = Console()
+
+def setup_args():
+    parser = argparse.ArgumentParser(description="QSource Executive AI Assistant")
+    parser.add_argument("--generate-data", action="store_true", help="Regenerate the mock enterprise dataset")
+    return parser.parse_args()
 
 def main():
-    console = Console()
-    console.clear()
-    console.print(Panel.fit("[bold blue]QSourceGroup Inc.[/bold blue] - [bold white]AI Executive Assistant[/bold white]", subtitle="PoC Demo: Use Case #3"))
-
-    aggregator = DataAggregator(data_dir=os.path.join(os.path.dirname(__file__), 'data'))
-    reporter = ReportGenerator()
-
-    with console.status("[bold green]Fetching Project Data (Sales, Inventory, KPIs)...[/bold green]"):
-        success = aggregator.load_data()
-        if not success:
-            console.print("[bold red]Failed to load data. Please check csv files in data/ directory.[/bold red]")
-            return
-
-    console.print("✅ [green]Data Fetching Complete[/green]\n")
-
-    # Perform Aggregation
-    with console.status("[bold blue]Aggregating Results & Generating Insights...[/bold blue]"):
-        regional_perf, merged_sales = aggregator.get_sales_performance()
-        kpi_results = aggregator.get_kpi_analysis(merged_sales)
-        insights = aggregator.generate_ai_insights(regional_perf, kpi_results)
-
-    # Display Output
-    console.print("[bold yellow]>>> GENERATING EXECUTIVE SUMMARY <<<[/bold yellow]\n")
-
-    # 1. Insights
-    console.print(Panel(Markdown("\n".join([f"- {i}" for i in insights])), title="[bold magenta]AI Insights & Alerts[/bold magenta]", expand=False))
-    console.print("\n")
-
-    # 2. Regional Table
-    console.print(reporter.create_regional_table(regional_perf))
-    console.print("\n")
-
-    # 3. KPI Table
-    console.print(reporter.create_kpi_table(kpi_results))
-    console.print("\n")
-
-    # Save to file
-    report_content = reporter.generate_markdown_report(kpi_results, regional_perf, insights)
-    with open("weekly_executive_summary.md", "w") as f:
-        f.write(report_content)
+    args = setup_args()
     
-    console.print(Panel(f"[bold green]Report saved to: {os.path.abspath('weekly_executive_summary.md')}[/bold green]", border_style="green"))
+    console.clear()
+    console.print(Panel.fit("[bold blue]QSourceGroup Inc.[/bold blue] - [bold white]Executive AI Intelligence[/bold white]", subtitle="Production PoC"))
+
+    # 1. Data Generation
+    if args.generate_data:
+        try:
+            generate_mock_data()
+            console.print("[bold green][OK] Data Generation Complete[/bold green]")
+        except Exception as e:
+            logger.exception("Data generation failed")
+            sys.exit(1)
+
+    # 2. Initialize Components
+    aggregator = DataAggregator()
+    analyst = AIAnalyst()
+
+    # 3. Load Data
+    with console.status("[bold green]Connecting to Enterprise Data Warehouse...[/bold green]"):
+        if not aggregator.load_data():
+            logger.error("Failed to load data. Use --generate-data to create the dataset first.")
+            sys.exit(1)
+
+    # 4. Analysis
+    with console.status("[bold blue]Running AI Analysis & Aggregation...[/bold blue]"):
+        metrics = aggregator.get_executive_metrics()
+        regional_df = aggregator.get_regional_summary()
+        anomalies = aggregator.get_anomalies()
+        
+        # Simulate AI Processing
+        narrative = analyst.generate_executive_summary(metrics, regional_df)
+
+    # 5. Display Dashboard
+    
+    # Section: AI Narrative
+    console.print("\n")
+    console.print(Panel(Markdown(narrative), title="[bold magenta]AI Instant Executive Summary[/bold magenta]", border_style="magenta"))
+    
+    # Section: Key Metrics Table
+    table = Table(title="Live KPI Snapshot")
+    table.add_column("Metric", style="cyan")
+    table.add_column("Value", justify="right", style="green")
+    
+    table.add_row("Total Revenue", f"${metrics['TotalRevenue']:,.2f}")
+    table.add_row("Avg Margin", f"{metrics['AvgMargin']:.2%}")
+    table.add_row("Units Sold", str(metrics['UnitsSold']))
+    table.add_row("SLA Misses", f"[red]{metrics['SLAMisses']}[/red]" if metrics['SLAMisses'] > 0 else "0")
+    
+    console.print(table)
+
+    # Section: Anomalies
+    if not anomalies.empty:
+        console.print(f"\n[bold red][!] Detected {len(anomalies)} Operational Anomalies[/bold red]")
+    
+    # Save Report
+    with open(REPORT_FILE, "w") as f:
+        f.write(f"# QSource Executive Report\n\n{narrative}\n\n## Data Metrics\nMatched to System Prompt.")
+    
+    logger.info(f"Report saved to {REPORT_FILE}")
 
 if __name__ == "__main__":
     main()
