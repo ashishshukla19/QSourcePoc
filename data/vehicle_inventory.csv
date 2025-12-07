@@ -1,0 +1,13 @@
+VIN,Make,Model,Year,Region,Price,Cost,Status,DaysOnMarket
+VIN001,Toyota,Camry,2023,Northeast,28000,24000,Available,12
+VIN002,Ford,F-150,2022,Midwest,45000,38000,Sold,45
+VIN003,Tesla,Model 3,2023,West,42000,39000,Available,5
+VIN004,Honda,CR-V,2021,Northeast,26000,21000,Sold,20
+VIN005,Chevrolet,Silverado,2023,Midwest,52000,48000,Available,8
+VIN006,BMW,X5,2020,South,35000,29000,Sold,60
+VIN007,Toyota,RAV4,2024,West,34000,30000,Available,2
+VIN008,Ford,Mustang,2022,South,38000,32000,Available,30
+VIN009,Tesla,Model Y,2023,West,55000,50000,Sold,10
+VIN010,Honda,Civic,2021,Northeast,22000,18000,Available,15
+VIN011,Chevrolet,Equinox,2022,Midwest,24000,20000,Available,25
+VIN012,BMW,3 Series,2023,South,48000,42000,Sold,18

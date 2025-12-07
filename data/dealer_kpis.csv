@@ -1,0 +1,5 @@
+DealerID,DealerName,Region,TargetRevenue,TargetMargin
+DL001,Northeast Auto Group,Northeast,100000,0.15
+DL002,Midwest Motors,Midwest,150000,0.12
+DL003,Southern Star Ford,South,120000,0.14
+DL004,West Coast EV,West,200000,0.10
